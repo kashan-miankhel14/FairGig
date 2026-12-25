@@ -1,182 +1,77 @@
-name: Deploy — Build, Push to ECR & Deploy to EKS
+name: Deploy to Azure Container Apps
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 env:
-  AWS_REGION: ap-south-1
-  EKS_CLUSTER_NAME: fairgig-cluster
-  ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+  AZURE_RESOURCE_GROUP: ${{ secrets.AZURE_RESOURCE_GROUP }}
+  AZURE_LOCATION: ${{ secrets.AZURE_LOCATION }}
+  AZURE_ACR_NAME: ${{ secrets.AZURE_ACR_NAME }}
+  IMAGE_TAG: ${{ github.sha }}
 
 jobs:
   deploy:
-    name: Build, Push & Deploy
+    name: Build and deploy FairGig
     runs-on: ubuntu-latest
-    # Skip if AWS secrets are not configured yet
-    if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.ECR_REGISTRY != '' }}
+    permissions:
+      contents: read
 
     steps:
-      # ── 1. Checkout ──────────────────────────────────────────────────────
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Configure AWS credentials ─────────────────────────────────────
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Azure login
+        uses: azure/login@v2
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      # ── 3. Login to Amazon ECR ───────────────────────────────────────────
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
+      - name: Ensure resource group exists
+        run: az group create --name "$AZURE_RESOURCE_GROUP" --location "$AZURE_LOCATION"
 
-      # ── 4. Set image tag (short commit SHA) ──────────────────────────────
-      - name: Set image tag
-        id: tag
-        run: echo "IMAGE_TAG=${GITHUB_SHA::8}" >> $GITHUB_OUTPUT
-
-      # ── 5. Set up Docker Buildx ──────────────────────────────────────────
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # ── 6. Build & Push all images ───────────────────────────────────────
-      - name: Build & Push auth-service
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/auth_service/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-auth:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-auth:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build & Push earnings-service
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/earnings_service/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-earnings:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-earnings:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build & Push anomaly-service
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/anomaly_service/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-anomaly:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-anomaly:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build & Push analytics-service
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/analytics_service/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-analytics:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-analytics:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build & Push grievance-service
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/grievance_service/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-grievance:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-grievance:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build & Push certificate-renderer
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/certificate_renderer/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-certificate:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-certificate:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build & Push frontend
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: docker/frontend/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REGISTRY }}/fairgig-frontend:${{ steps.tag.outputs.IMAGE_TAG }}
-            ${{ env.ECR_REGISTRY }}/fairgig-frontend:latest
-          build-args: |
-            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # ── 7. Update kubeconfig for EKS ─────────────────────────────────────
-      - name: Update kubeconfig
+      - name: Provision registry and logging
         run: |
-          aws eks update-kubeconfig \
-            --region ${{ env.AWS_REGION }} \
-            --name ${{ env.EKS_CLUSTER_NAME }}
+          az deployment group create \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --template-file infra/registry.bicep \
+            --parameters acrName="$AZURE_ACR_NAME" location="$AZURE_LOCATION"
 
-      # ── 8. Update image tags in K8s manifests and deploy ─────────────────
-      - name: Deploy to EKS
+      - name: Build and push backend images
         run: |
-          IMAGE_TAG=${{ steps.tag.outputs.IMAGE_TAG }}
-          ECR=${{ env.ECR_REGISTRY }}
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-auth:$IMAGE_TAG -f docker/auth_service/Dockerfile .
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-earnings:$IMAGE_TAG -f docker/earnings_service/Dockerfile .
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-anomaly:$IMAGE_TAG -f docker/anomaly_service/Dockerfile .
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-analytics:$IMAGE_TAG -f docker/analytics_service/Dockerfile .
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-grievance:$IMAGE_TAG -f docker/grievance_service/Dockerfile .
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-certificate:$IMAGE_TAG -f docker/certificate_renderer/Dockerfile .
 
-          # Update each deployment with new image tag
-          kubectl set image deployment/auth-service \
-            auth-service=${ECR}/fairgig-auth:${IMAGE_TAG} -n fairgig
-
-          kubectl set image deployment/earnings-service \
-            earnings-service=${ECR}/fairgig-earnings:${IMAGE_TAG} -n fairgig
-
-          kubectl set image deployment/anomaly-service \
-            anomaly-service=${ECR}/fairgig-anomaly:${IMAGE_TAG} -n fairgig
-
-          kubectl set image deployment/analytics-service \
-            analytics-service=${ECR}/fairgig-analytics:${IMAGE_TAG} -n fairgig
-
-          kubectl set image deployment/grievance-service \
-            grievance-service=${ECR}/fairgig-grievance:${IMAGE_TAG} -n fairgig
-
-          kubectl set image deployment/certificate-renderer \
-            certificate-renderer=${ECR}/fairgig-certificate:${IMAGE_TAG} -n fairgig
-
-          kubectl set image deployment/frontend \
-            frontend=${ECR}/fairgig-frontend:${IMAGE_TAG} -n fairgig
-
-      # ── 9. Wait for rollout to complete ──────────────────────────────────
-      - name: Wait for rollout
+      - name: Build and push frontend image
         run: |
-          kubectl rollout status deployment/auth-service -n fairgig --timeout=120s
-          kubectl rollout status deployment/earnings-service -n fairgig --timeout=120s
-          kubectl rollout status deployment/anomaly-service -n fairgig --timeout=120s
-          kubectl rollout status deployment/analytics-service -n fairgig --timeout=120s
-          kubectl rollout status deployment/grievance-service -n fairgig --timeout=120s
-          kubectl rollout status deployment/certificate-renderer -n fairgig --timeout=120s
-          kubectl rollout status deployment/frontend -n fairgig --timeout=120s
+          az acr build --registry "$AZURE_ACR_NAME" --image fairgig-frontend:$IMAGE_TAG \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL="${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}" \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" \
+            -f docker/frontend/Dockerfile .
 
-      # ── 10. Verify deployment ─────────────────────────────────────────────
-      - name: Verify pods are running
-        run: kubectl get pods -n fairgig
+      - name: Deploy Container Apps
+        run: |
+          az deployment group create \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters \
+              acrName="$AZURE_ACR_NAME" \
+              location="$AZURE_LOCATION" \
+              imageTag="$IMAGE_TAG" \
+              postgresUrl="${{ secrets.POSTGRES_URL }}" \
+              supabaseUrl="${{ secrets.SUPABASE_URL }}" \
+              supabaseAnonKey="${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" \
+              supabaseServiceKey="${{ secrets.SUPABASE_SERVICE_KEY }}" \
+              jwtSecret="${{ secrets.SUPABASE_JWT_SECRET }}"
+
+      - name: Show frontend URL
+        run: |
+          az containerapp show \
+            --name fairgig-frontend \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query properties.configuration.ingress.fqdn \
+            --output tsv

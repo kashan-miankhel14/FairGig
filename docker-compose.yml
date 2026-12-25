@@ -1,5 +1,3 @@
-version: '3.9'
-
 networks:
   fairgig-network:
     driver: bridge
@@ -11,23 +9,43 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
     container_name: fairgig-frontend
     ports:
       - "3000:3000"
     environment:
       - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
       - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
-      - NEXT_PUBLIC_API_URL=http://localhost:8001
+      - AUTH_API_URL=${AUTH_API_URL:-http://auth-service:8001}
+      - EARNINGS_API_URL=${EARNINGS_API_URL:-http://earnings-service:8002}
+      - ANOMALY_API_URL=${ANOMALY_API_URL:-http://anomaly-service:8003}
+      - GRIEVANCE_API_URL=${GRIEVANCE_API_URL:-http://grievance-service:8004}
+      - ANALYTICS_API_URL=${ANALYTICS_API_URL:-http://analytics-service:8005}
+      - CERTIFICATE_API_URL=${CERTIFICATE_API_URL:-http://certificate-renderer:8006}
     depends_on:
-      - auth-service
-      - earnings-service
-      - anomaly-service
-      - grievance-service
-      - analytics-service
-      - certificate-renderer
+      auth-service:
+        condition: service_healthy
+      earnings-service:
+        condition: service_healthy
+      anomaly-service:
+        condition: service_healthy
+      grievance-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+      certificate-renderer:
+        condition: service_healthy
     networks:
       - fairgig-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   # ── Auth Service (8001) ───────────────────────────────────────────────────
   auth-service:

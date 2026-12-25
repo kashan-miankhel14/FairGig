@@ -156,8 +156,8 @@ def login(request: LoginRequest, conn=Depends(get_db)):
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, email, password_hash, role FROM users WHERE email = %s",
-                (request.email,)
+                "SELECT id, email, password_hash, role FROM users WHERE email = %s AND status = 'active'",
+                (request.email.strip().lower(),)
             )
             user = cur.fetchone()
             
@@ -210,6 +210,8 @@ def get_user(user_id: str, conn=Depends(get_db)):
             if not user:
                 raise HTTPException(status_code=404, detail="User not found")
             return user
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

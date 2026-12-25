@@ -7,6 +7,7 @@ import { Search, Filter, MessageSquare, ThumbsUp, CheckCircle, AlertCircle, X, L
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase } from '@/lib/supabase'
+import { servicePath } from '@/lib/api'
 
 const PLATFORMS = ['Foodpanda', 'Careem', 'Daraz', 'Bykea', 'JazzCash Rides', 'Upwork', 'Fiverr', 'InDrive', 'Other']
 const CATEGORIES = ['deactivation', 'payment', 'commission', 'safety', 'vehicle', 'tip_baiting', 'general']
@@ -64,7 +65,7 @@ export default function GrievanceBoard() {
     setLoading(true)
     try {
       // Try grievance service first
-      const resp = await fetch('http://localhost:8004/grievances?limit=30')
+      const resp = await fetch(servicePath('grievance', '/grievances?limit=30'))
       if (resp.ok) {
         const data = await resp.json()
         setGrievances(data)
@@ -99,7 +100,7 @@ export default function GrievanceBoard() {
     setSubmitError('')
 
     try {
-      const resp = await fetch('http://localhost:8004/grievances', {
+      const resp = await fetch(servicePath('grievance', '/grievances'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ worker_id: user.id, ...form }),
@@ -130,7 +131,7 @@ export default function GrievanceBoard() {
   const handleLike = async (id: string) => {
     setLiking(id)
     try {
-      await fetch(`http://localhost:8004/grievances/${id}/like`, { method: 'POST' })
+      await fetch(servicePath('grievance', `/grievances/${id}/like`), { method: 'POST' })
     } catch {
       try {
         await supabase.rpc('increment_likes', { grievance_id: id })

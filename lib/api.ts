@@ -3,21 +3,24 @@
  * Handles authentication, requests, and error handling
  */
 
-const API_GATEWAY = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+export const SERVICES = {
+  auth: 'auth',
+  earnings: 'earnings',
+  anomaly: 'anomaly',
+  grievance: 'grievance',
+  analytics: 'analytics',
+  certificate: 'certificate',
+} as const;
 
-const SERVICES = {
-  auth: 'http://localhost:8001',
-  earnings: 'http://localhost:8002',
-  anomaly: 'http://localhost:8003',
-  grievance: 'http://localhost:8004',
-};
+export const servicePath = (service: keyof typeof SERVICES, endpoint = '') =>
+  `/api/services/${SERVICES[service]}${endpoint}`;
 
 // Global token storage (in production, use httpOnly cookies)
 let authToken: string | null = null;
 
 export const setAuthToken = (token: string) => {
   authToken = token;
-  localStorage.setItem('fairgig_token', token);
+  if (typeof window !== 'undefined') localStorage.setItem('fairgig_token', token);
 };
 
 export const getAuthToken = () => {
@@ -29,7 +32,7 @@ export const getAuthToken = () => {
 
 export const clearAuthToken = () => {
   authToken = null;
-  localStorage.removeItem('fairgig_token');
+  if (typeof window !== 'undefined') localStorage.removeItem('fairgig_token');
 };
 
 // ==================== API Request Helper ====================
@@ -51,7 +54,7 @@ async function apiRequest<T = any>({
   requiresAuth = true,
   isFormData = false,
 }: ApiOptions): Promise<T> {
-  const url = `${SERVICES[service]}${endpoint}`;
+  const url = servicePath(service, endpoint);
   
   const headers: HeadersInit = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -90,8 +93,8 @@ async function apiRequest<T = any>({
       clearAuthToken();
       window.location.href = '/login';
     }
-    const error = await response.json().catch(() => ({ message: response.statusText }));
-    throw new Error(error.message || `HTTP ${response.status}`);
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || error.detail || error.error || `HTTP ${response.status}`);
   }
   
   return response.json();
@@ -140,7 +143,7 @@ export const earningsAPI = {
   createShift: (workerId: string, shift: any) =>
     apiRequest({
       service: 'earnings',
-      endpoint: `/shifts?worker_id=${workerId}`,
+      endpoint: `/shifts?worker_id=${encodeURIComponent(workerId)}`,
       method: 'POST',
       body: shift,
     }),
@@ -304,9 +307,11 @@ export const grievanceAPI = {
     }),
 };
 
-export default {
+const api = {
   auth: authAPI,
   earnings: earningsAPI,
   anomaly: anomalyAPI,
   grievance: grievanceAPI,
 };
+
+export default api;

@@ -5,9 +5,10 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { Upload, Plus, Zap, MapPin, Clock, Banknote, Camera, AlertTriangle, X, Loader2 } from 'lucide-react'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase } from '@/lib/supabase'
+import { servicePath } from '@/lib/api'
 
 const PLATFORMS = ['Foodpanda', 'Careem', 'Daraz', 'Bykea', 'JazzCash Rides', 'Upwork', 'Fiverr', 'InDrive']
 
@@ -64,7 +65,7 @@ export default function ShiftLogs() {
   const [csvResult, setCsvResult] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const fetchShifts = async () => {
+  const fetchShifts = useCallback(async () => {
     if (!user) return
     setLoading(true)
     const { data } = await supabase
@@ -75,9 +76,9 @@ export default function ShiftLogs() {
       .limit(50)
     setShifts(data || [])
     setLoading(false)
-  }
+  }, [user])
 
-  useEffect(() => { fetchShifts() }, [user])
+  useEffect(() => { fetchShifts() }, [fetchShifts])
 
   // Compute stats
   const totalGross = shifts.reduce((s, x) => s + Number(x.gross_earnings), 0)
@@ -130,7 +131,7 @@ export default function ShiftLogs() {
 
     // Try earnings microservice first, fall back to Supabase direct
     try {
-      const resp = await fetch(`http://localhost:8002/shifts?worker_id=${user.id}`, {
+      const resp = await fetch(servicePath('earnings', `/shifts?worker_id=${encodeURIComponent(user.id)}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -181,7 +182,7 @@ export default function ShiftLogs() {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const resp = await fetch(`http://localhost:8002/csv-import?worker_id=${user.id}`, {
+      const resp = await fetch(servicePath('earnings', `/csv-import?worker_id=${encodeURIComponent(user.id)}`), {
         method: 'POST',
         body: formData,
       })

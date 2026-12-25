@@ -79,8 +79,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Frontend Docker build is only done in deploy.yml (push to main)
-      # Skipped here because it requires env vars and takes 5+ minutes
+      - name: Build frontend image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/frontend/Dockerfile
+          push: false
+          tags: fairgig/frontend:ci
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   # ── Type check frontend ──────────────────────────────────────────────────
   typecheck:
@@ -98,7 +108,13 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Type check
         run: npx tsc --noEmit --skipLibCheck
+
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+        run: npm run build

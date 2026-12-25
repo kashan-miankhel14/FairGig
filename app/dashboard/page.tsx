@@ -9,6 +9,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { TrendingUp, DollarSign, Banknote, Clock, ArrowRight, AlertTriangle } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase } from '@/lib/supabase'
+import { servicePath } from '@/lib/api'
 import Link from 'next/link'
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -77,7 +78,7 @@ export default function Dashboard() {
         setAnomalies(flagsData || [])
 
         // Trigger anomaly analysis in background (fire and forget)
-        fetch(`http://localhost:8003/analyze/${user.id}`, { method: 'POST' }).catch(() => {})
+        fetch(servicePath('anomaly', `/analyze/${user.id}`), { method: 'POST' }).catch(() => {})
 
         setError(null)
       } catch (err) {

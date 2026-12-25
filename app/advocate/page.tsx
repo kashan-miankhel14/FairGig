@@ -12,6 +12,7 @@ import {
 import { AlertTriangle, TrendingDown, Users, Shield, MapPin, Loader2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase } from '@/lib/supabase'
+import { servicePath } from '@/lib/api'
 
 // Fallback static data
 const FALLBACK_COMMISSION = [
@@ -56,22 +57,34 @@ export default function AdvocatePage() {
     if (!user) return
     const fetchAll = async () => {
       setDataLoading(true)
+      let serviceKpis: any = null
+      let serviceGrievanceStats: any[] = []
+      let serviceVulnerableWorkers: any[] = []
 
       // Try analytics service
       try {
         const [kpiResp, cityResp, commResp, grievResp, vulnResp] = await Promise.allSettled([
-          fetch('http://localhost:8005/analytics/kpis').then(r => r.json()),
-          fetch('http://localhost:8005/analytics/city-medians').then(r => r.json()),
-          fetch('http://localhost:8005/analytics/commission-trends').then(r => r.json()),
-          fetch('http://localhost:8005/analytics/grievance-stats').then(r => r.json()),
-          fetch('http://localhost:8005/analytics/vulnerable-workers').then(r => r.json()),
+          fetch(servicePath('analytics', '/analytics/kpis')).then(r => r.json()),
+          fetch(servicePath('analytics', '/analytics/city-medians')).then(r => r.json()),
+          fetch(servicePath('analytics', '/analytics/commission-trends')).then(r => r.json()),
+          fetch(servicePath('analytics', '/analytics/grievance-stats')).then(r => r.json()),
+          fetch(servicePath('analytics', '/analytics/vulnerable-workers')).then(r => r.json()),
         ])
 
-        if (kpiResp.status === 'fulfilled') setKpis(kpiResp.value)
+        if (kpiResp.status === 'fulfilled') {
+          serviceKpis = kpiResp.value
+          setKpis(kpiResp.value)
+        }
         if (cityResp.status === 'fulfilled' && cityResp.value?.length) setCityData(cityResp.value)
         if (commResp.status === 'fulfilled' && commResp.value?.length) setCommissionData(commResp.value)
-        if (grievResp.status === 'fulfilled') setGrievanceStats(grievResp.value)
-        if (vulnResp.status === 'fulfilled') setVulnerableWorkers(vulnResp.value)
+        if (grievResp.status === 'fulfilled') {
+          serviceGrievanceStats = grievResp.value
+          setGrievanceStats(grievResp.value)
+        }
+        if (vulnResp.status === 'fulfilled') {
+          serviceVulnerableWorkers = vulnResp.value
+          setVulnerableWorkers(vulnResp.value)
+        }
       } catch {}
 
       // Always fetch live counts from Supabase as fallback
@@ -81,7 +94,7 @@ export default function AdvocatePage() {
         supabase.from('anomaly_flags').select('id', { count: 'exact', head: true }).eq('status', 'open'),
       ])
 
-      if (!kpis) {
+      if (!serviceKpis) {
         setKpis({
           worker_count: workerCount || 0,
           open_grievances: grievCount || 0,
@@ -91,7 +104,7 @@ export default function AdvocatePage() {
       }
 
       // Fetch vulnerable workers from Supabase if service didn't return any
-      if (vulnerableWorkers.length === 0) {
+      if (serviceVulnerableWorkers.length === 0) {
         const { data: flags } = await supabase
           .from('anomaly_flags')
           .select('*, users(full_name, city, email)')
@@ -102,7 +115,7 @@ export default function AdvocatePage() {
       }
 
       // Build grievance category pie from Supabase
-      if (grievanceStats.length === 0) {
+      if (serviceGrievanceStats.length === 0) {
         const { data: grievances } = await supabase
           .from('grievances')
           .select('category, severity, status')

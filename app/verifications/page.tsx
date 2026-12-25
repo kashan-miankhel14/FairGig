@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Download, CheckCircle, QrCode, FileText, Printer, Loader2, AlertTriangle } from 'lucide-react'
 import { useAuth } from '@/lib/auth-context'
 import { supabase } from '@/lib/supabase'
+import { servicePath } from '@/lib/api'
 
 interface Certificate {
   id: string
@@ -93,7 +94,7 @@ export default function Verifications() {
   const handleGenerateCertificate = async () => {
     setGenerating(true)
     try {
-      const resp = await fetch('http://localhost:8006/generate-certificate', {
+      const resp = await fetch(servicePath('certificate', '/generate-certificate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

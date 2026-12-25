@@ -9,7 +9,7 @@ const cors = require('cors');
 require('dotenv').config({ path: require('path').join(__dirname, '../../.env') });
 
 const app = express();
-const port = 8006;
+const port = process.env.PORT || 8006;
 
 const pool = new Pool({
   connectionString: process.env.POSTGRES_URL || 'postgresql://user:password@localhost/fairgig'

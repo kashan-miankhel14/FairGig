@@ -13,7 +13,11 @@ const pool = new Pool({
   connectionString: process.env.POSTGRES_URL || 'postgresql://user:password@localhost/fairgig'
 });
 
-app.use(cors({ origin: '*', credentials: true }));
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
 
 const query = (text, params) => pool.query(text, params);

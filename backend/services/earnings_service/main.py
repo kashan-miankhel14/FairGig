@@ -192,6 +192,9 @@ def verify_screenshot(
             """, (status, verifier_id, notes, confidence, verification_id))
             
             verification = cur.fetchone()
+
+            if not verification:
+                raise HTTPException(status_code=404, detail="Verification not found")
             
             # Update shift status if verified
             if approved:

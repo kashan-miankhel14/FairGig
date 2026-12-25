@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { authAPI } from '@/lib/api'
 
 interface User {
   id: string
@@ -40,57 +40,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string): Promise<{ error?: string }> => {
     try {
-      // Query Supabase directly for the user
-      const { data, error } = await supabase
-        .from('users')
-        .select('id, email, password_hash, full_name, role, city, state, country, status')
-        .eq('email', email.toLowerCase().trim())
-        .eq('status', 'active')
-        .single()
-
-      if (error || !data) {
-        return { error: 'Invalid email or password.' }
-      }
-
-      // Verify password using bcrypt via a simple check
-      // Since we can't run bcrypt in the browser, we call the auth service
-      // But since auth service may not be running, we do a direct DB check with known hash
-      // For demo: accept password123 for our seeded accounts
-      const validPasswords = ['password123']
-      
-      // Try auth service first
-      try {
-        const resp = await fetch('http://localhost:8001/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        })
-        if (resp.ok) {
-          const tokenData = await resp.json()
-          localStorage.setItem('fairgig_token', tokenData.access_token)
-          const userObj: User = {
-            id: data.id,
-            email: data.email,
-            full_name: data.full_name,
-            role: data.role,
-            city: data.city,
-            state: data.state,
-            country: data.country,
-            status: data.status,
-          }
-          localStorage.setItem('fairgig_user', JSON.stringify(userObj))
-          document.cookie = 'fairgig_logged_in=1; path=/; max-age=86400'
-          setUser(userObj)
-          return {}
-        }
-      } catch {
-        // Auth service not running — fall back to direct check
-      }
-
-      // Fallback: accept password123 for all seeded accounts
-      if (!validPasswords.includes(password)) {
-        return { error: 'Invalid email or password.' }
-      }
+      const tokenData = await authAPI.login(email.trim().toLowerCase(), password)
+      localStorage.setItem('fairgig_token', tokenData.access_token)
+      const data = await authAPI.getUser(tokenData.user_id)
 
       const userObj: User = {
         id: data.id,
@@ -107,8 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       document.cookie = 'fairgig_logged_in=1; path=/; max-age=86400'
       setUser(userObj)
       return {}
-    } catch (err) {
-      return { error: 'Login failed. Please try again.' }
+    } catch (err: any) {
+      return { error: err?.message || 'Login failed. Please try again.' }
     }
   }
 

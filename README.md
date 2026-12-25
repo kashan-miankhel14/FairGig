@@ -1,6 +1,6 @@
 # FairGig — Gig Worker Advocacy Platform
 
-> A full-stack microservices platform for gig worker rights in Pakistan, with a complete production-grade DevOps pipeline deployed on AWS.
+> A full-stack microservices platform for gig worker rights in Pakistan, containerized and ready for Azure Container Apps.
 
 [![CI](https://github.com/kashan-miankhel14/fairgig-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/kashan-miankhel14/fairgig-devops/actions/workflows/ci.yml)
 [![Deploy](https://github.com/kashan-miankhel14/fairgig-devops/actions/workflows/deploy.yml/badge.svg)](https://github.com/kashan-miankhel14/fairgig-devops/actions/workflows/deploy.yml)
@@ -33,10 +33,10 @@ FairGig helps gig workers (Foodpanda, Careem, Daraz riders) in Pakistan track th
 | Docker | Containerization of all 7 services |
 | Docker Compose | Local development orchestration |
 | GitHub Actions | CI/CD — build, test, deploy on every push |
-| Terraform | Infrastructure as Code — AWS provisioning |
-| AWS EKS | Managed Kubernetes cluster |
-| AWS ECR | Container registry |
-| AWS VPC | Networking — subnets, security groups |
+| Bicep | Infrastructure as Code — Azure provisioning |
+| Azure Container Apps | Managed container orchestration |
+| Azure Container Registry | Container registry |
+| Log Analytics | Centralized container logs |
 | Kubernetes | Container orchestration, auto-scaling |
 | Helm | Kubernetes package management |
 | Ansible | Server configuration automation |
@@ -51,10 +51,10 @@ FairGig helps gig workers (Foodpanda, Careem, Daraz riders) in Pakistan track th
 Internet
     │
     ▼
-[AWS ALB — Application Load Balancer]
+[Azure Container Apps — Frontend ingress]
     │
     ▼
-[AWS EKS — Kubernetes Cluster]
+[Azure Container Apps Environment]
     ├── frontend          (Next.js)          :3000
     ├── auth-service      (FastAPI)          :8001
     ├── earnings-service  (FastAPI)          :8002
@@ -78,13 +78,13 @@ git push to main
 GitHub Actions CI
       ├── Build all 7 Docker images
       ├── TypeScript type check
-      └── Push images to AWS ECR
+      └── Push images to Azure Container Registry
       │
       ▼
-Deploy to AWS EKS
-      ├── kubectl rolling update (zero downtime)
-      ├── Health check all pods
-      └── Verify deployment
+Deploy to Azure Container Apps
+      ├── Bicep rolling revision update
+      ├── Health check all services
+      └── Print frontend URL
       │
       ▼
 Monitoring (Prometheus + Grafana)
@@ -116,10 +116,7 @@ fairgig-devops/
 │       └── certificate_renderer/ # Express.js — income certs
 ├── docker/                       # Dockerfiles for all services
 ├── .github/workflows/            # GitHub Actions CI/CD
-├── terraform/                    # AWS infrastructure as code
-├── k8s/                          # Kubernetes manifests
-├── helm/                         # Helm charts
-├── ansible/                      # Ansible playbooks
+├── infra/                        # Azure Bicep templates and deployment guide
 ├── monitoring/                   # Prometheus + Grafana config
 ├── milestones/                   # DevOps milestone documentation
 └── docker-compose.yml            # Local development
@@ -169,10 +166,10 @@ Services will be available at:
 |---|-----------|--------|
 | 1 | Docker containerization of all 7 services | ✅ Complete |
 | 2 | GitHub Actions CI/CD pipeline | ✅ Complete |
-| 3 | Terraform — AWS VPC, EKS, ECR provisioning | 🔄 In Progress |
-| 4 | Kubernetes manifests + Helm charts | 🔄 In Progress |
-| 5 | Ansible server configuration playbooks | 🔄 In Progress |
-| 6 | Prometheus + Grafana monitoring stack | 🔄 In Progress |
+| 3 | Azure Container Registry + Container Apps Bicep | ✅ Ready |
+| 4 | Azure GitHub Actions deployment | ✅ Ready |
+| 5 | Log Analytics container logging | ✅ Ready |
+| 6 | Custom domain, alerts, and private backend ingress | 🔄 Optional hardening |
 
 ---
 
@@ -183,44 +180,33 @@ Services will be available at:
 - Runs TypeScript type checking
 
 ### On push to main:
-- Builds and pushes all 7 images to AWS ECR
-- Tags images with commit SHA for traceability
-- Deploys to AWS EKS via `kubectl set image`
-- Waits for rolling update to complete
-- Verifies all pods are healthy
+- Builds and pushes all 7 images to Azure Container Registry
+- Tags images with the Git commit SHA for traceability
+- Deploys the Container Apps environment with Bicep
+- Passes Supabase/database secrets through Azure-managed app settings
+- Prints the deployed frontend URL
 
 ---
 
-## Infrastructure (Terraform)
+## Infrastructure (Azure)
 
-Provisions on AWS:
-- **VPC** with public/private subnets across 2 availability zones
-- **EKS Cluster** — managed Kubernetes (t3.medium nodes, auto-scaling 2-4)
-- **ECR** — 7 container registries (one per service)
-- **IAM Roles** — EKS cluster role, node group role, CI/CD deployment role
-- **Security Groups** — least-privilege network access
+`infra/main.bicep` provisions:
+- **Azure Container Registry** — stores all seven images
+- **Azure Container Apps Environment** — runs the frontend and six backend services
+- **Log Analytics** — collects application/container logs
+- **Managed app secrets** — database, Supabase, and JWT configuration
 
 ```bash
-cd terraform
-terraform init
-terraform plan
-terraform apply   # Provisions entire AWS infrastructure
+az group create --name fairgig-rg --location eastus
+az deployment group create \
+  --resource-group fairgig-rg \
+  --template-file infra/registry.bicep \
+  --parameters acrName=<globally-unique-acr-name>
 ```
 
 ---
 
-## Kubernetes Deployment
-
-```bash
-# Deploy to EKS
-helm install fairgig ./helm/fairgig -f helm/fairgig/values-prod.yaml
-
-# Check pods
-kubectl get pods -n fairgig
-
-# View logs
-kubectl logs -f deployment/auth-service -n fairgig
-```
+See [infra/README.md](infra/README.md) for the complete image build, secret configuration, and Azure deployment commands.
 
 ---
 
